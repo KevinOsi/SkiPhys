@@ -1,0 +1,15 @@
+[package]
+name = "sp-cli"
+description = "Runs the SkiPhys turn model and writes its channels to CSV"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "skiphys"
+path = "src/main.rs"
+
+[dependencies]
+sp-model = { workspace = true }

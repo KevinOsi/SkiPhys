@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = ["crates/sp-model", "crates/sp-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+rust-version = "1.80"
+
+[workspace.dependencies]
+sp-model = { path = "crates/sp-model" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+
+# The solver runs thousands of short integrations; unoptimised tests would crawl.
+[profile.test]
+opt-level = 3

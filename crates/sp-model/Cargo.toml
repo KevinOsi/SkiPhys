@@ -1,0 +1,10 @@
+[package]
+name = "sp-model"
+description = "SkiPhys turn physics: carved-turn mechanics, loads and feasibility (no graphics)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
