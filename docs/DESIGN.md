@@ -154,6 +154,7 @@ The research pass (milestone 1) is done. The checked source register, with what 
 | Coaching frameworks, turn phases, drills | [research/coaching-frameworks.md](research/coaching-frameworks.md) |
 | Equations and limits | [research/turn-physics.md](research/turn-physics.md) |
 | Measured values the model is checked against | [research/measured-data.md](research/measured-data.md) |
+| Whole-body mechanics, posture v2 spec | [research/body-mechanics.md](research/body-mechanics.md) |
 | Body segments | [research/body-model.md](research/body-model.md) |
 | Conflicts and gaps | [research/open-questions.md](research/open-questions.md) |
 
@@ -198,7 +199,17 @@ Watch out for: Bevy's WebAssembly download size. Trim the engine features we don
 
 1. ✅ **Research pass:** read the sources, write `docs/research/` notes (equations, measured ranges, posture rules, turn-phase terms), each with citations.
 2. ✅ **Model core:** carve physics, forces, feasibility; unit tests against hand calculations; export channels as CSV for inspection. Done in `crates/sp-model` and `crates/sp-cli`, with 19 tests.
-3. **Viewer:** slope, ski tracks, capsule skier driven by the posture rules, cameras, playback/scrubber/A–B loop; deploy to Pages.
+3. 🟡 **Viewer:** slope, ski tracks, capsule skier driven by the posture rules, cameras, playback/scrubber/A–B loop; deploy to Pages.
+   - **Done in `crates/sp-app`** (Bevy 0.20, bevy_egui 0.43, egui_plot 0.37):
+     - looping two-turn demo
+     - Orbit/Chase/Side/Front/Top/Skier's-eyes cameras
+     - playback 0.05–2×, a phase-coloured scrubber, A–B loop
+     - sliders that re-solve on release, plus warnings and live readouts
+     - strip charts: g-load; edge vs. edge needed vs. lean; speed
+     - overlays: tracks, CoM path, force arrows, snow grid
+     - the browser build (`web/`)
+   - **Posture:** first-pass rules in `sp-model/src/posture.rs`. The whole body is tilted so the de Leva centre of mass sits exactly on the physics lean line (tested).
+   - **Left:** the Pages deploy (needs a public repo), and the browser download size.
 4. **Loads & feel:** inside/outside split, pressure heatmaps, shin/boot, joint effort, body-part panels, force-path overlay, evidence tags.
 5. **Live sliders & feasibility warnings,** plus presets.
 6. **More turns:** short turns, transition types, then skidded turns (v3).
@@ -216,6 +227,23 @@ Watch out for: Bevy's WebAssembly download size. Trim the engine features we don
   - Turns finish at most straight across the hill.
   - Speed is scrubbed by skidding the top of the turn when carving alone can't hold it.
   - Defaults: 36 km/h, 12°, 15 m ski, 60° peak edge.
+- 2026-12-04 (body-mechanics research):
+  - The lean line starts at a load point weighted toward the outside foot: 50% at the edge change, about 75% from the fall line on (measured).
+  - Segment tilts and counter-rotation come from Kim 2020's carving data.
+  - Angulation is preferred at the hips over the knees.
+- 2026-12-04 (posture v2 built):
+  - The lean line runs from the outside-weighted load point.
+  - Kim 2020 provides the segment breaks and counter-rotation; the angulation correction and the ankle bend are solved for balance and fore/aft.
+  - The legs and pelvis are square at the edge change.
+  - Physics change: flat skis may drift into the next turn, so lean is continuous.
+- 2026-12-04 (validation): posture checked against the Ski 2DPose race photos with a new `sp-validate` crate.
+  - Posture v2 beats the banked baseline in every discipline.
+  - Hands are the largest error, then knees.
+  - Racer presets should use about 55° of edge.
+  - Dataset kept local in `data/` (gitignored), not redistributed.
+- 2026-12-04 (arm calibration):
+  - Hand offsets and elbow direction are posture rules, calibrated against the race photos. Hands are higher and wider than the first guess, and the inside hand is lower and wider than the outside hand.
+  - The hands blend through the edge change.
 
 ## 10. Open questions
 

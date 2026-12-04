@@ -35,27 +35,29 @@ pub fn sidecut_curvature(edge: f64, r_sidecut: f64) -> f64 {
     1.0 / carved_radius(r_sidecut, edge)
 }
 
-/// Tightest curvature a stacked skier can balance at edge `Ψ` (lean = edge), for a turn toward
-/// `+n` at speed `v` and heading `ψ`: solve `tan Ψ = (v²κ + g sin α sin ψ)/(g cos α)` for `κ`.
-/// Clamped at zero (a flat ski does not turn the other way).
+/// Curvature a stacked skier balances at edge `Ψ` (lean = edge), for a turn toward `+n` at speed
+/// `v` and heading `ψ`: solve `tan Ψ = (v²κ + g sin α sin ψ)/(g cos α)` for `κ`.
+///
+/// It can be negative: with the edges nearly flat while still crossing the hill, gravity drifts
+/// the skis down toward the fall line, i.e. the path starts to bend into the next turn. That drift
+/// is the crossover, and it keeps the lean continuous through the edge change.
 pub fn balance_curvature(edge: f64, v: f64, slope: f64, heading: f64) -> f64 {
-    let k = (G * slope.cos() * edge.tan() - G * slope.sin() * heading.sin()) / (v * v);
-    k.max(0.0)
+    (G * slope.cos() * edge.tan() - G * slope.sin() * heading.sin()) / (v * v)
 }
 
-/// Curvature (1/m) of the arc a ski edged at `Ψ ≥ 0` actually carves, turning toward `+n`.
+/// Curvature (1/m) of the arc a ski edged at `Ψ ≥ 0` actually follows, turning toward `+n`.
 ///
 /// The ski bends toward its sidecut arc `R_sc cos Ψ` ([K 34], [JF 6]), but only as far as the
 /// skier's balance can load it: an arc that needs more lean than the edge angle opens up. So the
 /// curvature is the smaller of the sidecut arc and the balance limit. **Model assumption:** a
 /// partly bent ski still carves a wider arc rather than skidding. It reproduces two measured
-/// facts (Reid et al. 2020): radii well above `R_sc cos Ψ` at low edge angles, and straight
-/// running at the edge change.
+/// facts (Reid et al. 2020): radii well above `R_sc cos Ψ` at low edge angles, and near-straight
+/// running at the edge change. With the edges almost flat the path may bend gently the other way
+/// (drifting into the next turn), limited to the same sidecut curvature.
 pub fn carved_curvature(edge: f64, r_sidecut: f64, v: f64, slope: f64, heading: f64) -> f64 {
-    if edge <= 0.0 {
-        return 0.0;
-    }
-    sidecut_curvature(edge, r_sidecut).min(balance_curvature(edge.min(MAX_EDGE), v, slope, heading))
+    let e = edge.clamp(0.0, MAX_EDGE);
+    let limit = sidecut_curvature(e, r_sidecut);
+    balance_curvature(e, v, slope, heading).clamp(-limit, limit)
 }
 
 /// Lateral snow force per unit mass needed to follow the path (m/s²), signed along `n`.

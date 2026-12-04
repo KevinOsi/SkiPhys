@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/sp-model", "crates/sp-cli"]
+members = ["crates/sp-model", "crates/sp-cli", "crates/sp-app", "crates/sp-validate"]
 
 [workspace.package]
 version = "0.1.0"
@@ -19,3 +19,15 @@ codegen-units = 1
 # The solver runs thousands of short integrations; unoptimised tests would crawl.
 [profile.test]
 opt-level = 3
+
+# Bevy is slow unoptimised; optimise dependencies even in dev builds (Bevy's own advice).
+[profile.dev.package."*"]
+opt-level = 3
+
+# Browser build: small download over speed (sh web/build.sh uses it).
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+strip = "debuginfo"
+panic = "abort"

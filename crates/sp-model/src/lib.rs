@@ -11,6 +11,7 @@
 pub mod channels;
 pub mod params;
 pub mod physics;
+pub mod posture;
 pub mod run;
 pub mod solve;
 pub mod turn;

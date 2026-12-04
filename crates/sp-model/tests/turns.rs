@@ -100,21 +100,36 @@ fn load_peaks_after_the_fall_line() {
 }
 
 #[test]
-fn load_is_lightest_around_the_edge_change() {
-    // A point mass running straight across the slope feels exactly body weight; the lightest
-    // moment (cos α) comes early in the initiation, where gravity helps the skier into the turn.
-    // The much lighter feet measured at the edge change (0.1–0.4 BW per leg, Nakazato 2011) come
-    // from the skier's own movement relative to the feet, which needs the posture model.
+fn load_is_lightest_at_the_edge_change() {
+    // With the edges flat, the skis drift down into the new turn with the skier upright over
+    // them: lean 0, felt load cos α, the lightest moment of the turn. (The much lighter feet
+    // measured at the edge change, 0.1–0.4 BW per leg (Nakazato 2011), also come from the skier's
+    // own up/down movement, which the point mass doesn't have.)
     let p = Params::default();
     let run = simulate_run(&p, 1).unwrap();
     let s = &run.solution.turn.samples;
-    assert!((s[0].g_load - 1.0).abs() < 1e-9);
-    let lightest = s
-        .iter()
-        .min_by(|a, b| a.g_load.total_cmp(&b.g_load))
-        .unwrap();
-    assert!((lightest.g_load - p.slope.cos()).abs() < 1e-3);
-    assert_eq!(lightest.phase, sp_model::turn::Phase::Initiation);
+    assert!(
+        (s[0].g_load - p.slope.cos()).abs() < 1e-6,
+        "edge-change load {}",
+        s[0].g_load
+    );
+    assert!(s[0].lean.abs() < 1e-6);
+    let lightest = s.iter().map(|x| x.g_load).fold(f64::INFINITY, f64::min);
+    assert!(lightest >= p.slope.cos() - 1e-6);
+}
+
+#[test]
+fn lean_is_continuous_through_the_edge_change() {
+    let run = simulate_run(&Params::default(), 3).unwrap();
+    for w in run.samples.windows(2) {
+        let d = (w[1].s.lean - w[0].s.lean).abs();
+        assert!(
+            d < 2f64.to_radians(),
+            "lean jumps {:.2}° at t={:.3}",
+            d.to_degrees(),
+            w[0].t
+        );
+    }
 }
 
 #[test]

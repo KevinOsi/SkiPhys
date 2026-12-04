@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkiPhys</title>
+<meta name="description" content="See the physics of a carved ski turn: lean, edge angle, load and balance, based on published research.">
+<style>
+  html, body { margin: 0; height: 100%; background: #9fbfe0; overflow: hidden; }
+  body { font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #10202f; }
+  #skiphys { width: 100%; height: 100%; display: block; outline: none; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; }
+  #loading.done { display: none; }
+</style>
+</head>
+<body>
+<canvas id="skiphys"></canvas>
+<div id="loading">Loading SkiPhys…</div>
+<script type="module">
+  import init from "./pkg/skiphys.js?v=dev";
+  // Bevy keeps running inside init(); the canvas has drawn by the time it yields.
+  requestAnimationFrame(() => document.getElementById("loading").classList.add("done"));
+  init().catch((e) => {
+    // Bevy uses an exception for control flow on the web; real failures show here.
+    if (!String(e).includes("Using exceptions for control flow")) {
+      document.getElementById("loading").textContent = "SkiPhys failed to start: " + e;
+      document.getElementById("loading").classList.remove("done");
+    }
+  });
+</script>
+</body>
+</html>

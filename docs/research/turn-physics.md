@@ -121,7 +121,8 @@ From [K §III.2, §IX, read directly]:
 2. **Edge schedule:** a smooth roll from flat to Ψ_max over 0.35 s, a hold, and a roll back. The hold length is solved for.
 3. **Arc:**
    - `κ = min(1/(R_sc cos Ψ), κ_balance)`, where κ_balance is the tightest arc a stacked skier can balance at edge Ψ (lean = edge).
-   - This gives straight running at the edge change and wider arcs at low edge angles, matching Reid 2020 qualitatively.
+   - This gives near-straight running at the edge change and wider arcs at low edge angles, matching Reid 2020 qualitatively.
+   - The balance arc may bend slightly the *other* way once the edges are almost flat (gravity drifts the skis down into the next turn), limited to the sidecut curvature. That drift is the crossover: the lean passes smoothly through zero at the edge change, where the felt load is at its lowest (cos α). Tested.
 4. **Balance, load and speed:** the equations in §2, integrated with RK4 at 5 ms.
 5. **Steady linked turns:** the edge-change heading and hold time are solved so the turn ends mirrored with the same speed. A secant loop matches the average speed.
 6. **Speed control:**
