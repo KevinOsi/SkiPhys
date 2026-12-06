@@ -6,9 +6,10 @@ use bevy::window::PrimaryWindow;
 use bevy_egui::{egui, EguiContexts};
 use egui::{Color32, LayerId, RichText, Ui, UiBuilder};
 use egui_plot::{Legend, Line, Plot, PlotPoints, VLine};
+use sp_model::posture::STANCES;
 use sp_model::turn::Phase;
 
-use crate::camera::{CameraMode, CameraRig};
+use crate::camera::{CameraMode, CameraRig, FixedHold, FixedLevel};
 use crate::model::{Model, Playback};
 use crate::scene::Overlays;
 
@@ -126,6 +127,31 @@ fn controls(
             ))
             .color(ERR),
         );
+    }
+
+    ui.add_space(4.0);
+    ui.label(RichText::new("Stance").strong());
+    let before = model.body.stance_width;
+    ui.horizontal_wrapped(|ui| {
+        for st in &STANCES {
+            let on = (model.body.stance_width - st.width).abs() < 1e-3;
+            if ui
+                .selectable_label(on, st.name)
+                .on_hover_text(st.note)
+                .clicked()
+            {
+                model.body.stance_width = st.width;
+            }
+        }
+    });
+    ui.add(
+        egui::Slider::new(&mut model.body.stance_width, 0.10..=0.50)
+            .step_by(0.01)
+            .text("feet apart on the snow (m)"),
+    );
+    if model.body.stance_width != before {
+        // The turn itself doesn't change (the physics is a point mass); the body and the tracks do.
+        model.generation += 1;
     }
 
     ui.separator();
@@ -262,6 +288,15 @@ fn controls(
             row(ui, "ankle bend", format!("{:.0}°", a.ankle_dorsiflexion));
             row(
                 ui,
+                "feet apart across the body",
+                format!(
+                    "{:.0} cm, inside foot {:.0} cm higher",
+                    a.feet_across_body * 100.0,
+                    a.inside_foot_raised * 100.0
+                ),
+            );
+            row(
+                ui,
                 "centre of mass",
                 format!(
                     "{:.0} cm {} the outside ankle",
@@ -287,7 +322,51 @@ fn controls(
             .logarithmic(true)
             .text("distance (m)"),
     );
-    ui.label(RichText::new("Orbit: drag to swing around the skier. Scroll to zoom.").small());
+    if rig.mode == CameraMode::SkierFixed {
+        ui.label(
+            RichText::new(
+                "The skier holds still, facing the way they travel; the hill moves past.",
+            )
+            .small(),
+        );
+        ui.horizontal(|ui| {
+            ui.label("Look from");
+            for (name, yaw, pitch) in [
+                ("behind", 0.0, 0.15),
+                ("front", std::f32::consts::PI, 0.15),
+                ("left", -std::f32::consts::FRAC_PI_2, 0.1),
+                ("right", std::f32::consts::FRAC_PI_2, 0.1),
+                ("above", 0.0, 1.45),
+            ] {
+                if ui.button(name).clicked() {
+                    rig.fixed_yaw = yaw;
+                    rig.fixed_pitch = pitch;
+                }
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("Keep level");
+            ui.selectable_value(&mut rig.level, FixedLevel::Gravity, "gravity")
+                .on_hover_text("Vertical stays vertical: you see the skier lean into each turn.");
+            ui.selectable_value(&mut rig.level, FixedLevel::Lean, "skier")
+                .on_hover_text(
+                    "The line from the feet to the centre of mass stays vertical: the skier stays upright and the snow tilts under them.",
+                );
+        });
+        ui.horizontal(|ui| {
+            ui.label("Hold still");
+            ui.selectable_value(&mut rig.hold, FixedHold::Com, "centre of mass")
+                .on_hover_text("The body stays put and the legs swing in and out under it.");
+            ui.selectable_value(&mut rig.hold, FixedHold::Feet, "feet")
+                .on_hover_text("The feet stay put and the body moves across over them.");
+        });
+    }
+    let hint = if rig.mode.draggable() {
+        "Drag to swing around the skier. Scroll to zoom."
+    } else {
+        "Scroll to zoom. Orbit and Skier-fixed can also be dragged."
+    };
+    ui.label(RichText::new(hint).small());
 
     ui.separator();
     ui.label(RichText::new("Show").strong());

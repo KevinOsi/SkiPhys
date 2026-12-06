@@ -75,7 +75,8 @@ pub struct Body {
     pub ski_length: f64,
     /// Ankle joint height above the ski base: boot sole plus binding (m). **Assumption.**
     pub ankle_height: f64,
-    /// Distance between the feet across the skis (m). USSS L100 p. 12: feet hip-width apart.
+    /// Distance between the feet across the skis, on the snow (m). Default: USSS L100 p. 12,
+    /// feet hip-width apart. See [`STANCES`] for the presets.
     pub stance_width: f64,
     /// Mass of one boot plus one ski with binding (kg). **Assumption** (body-model.md).
     pub equipment_per_leg: f64,
@@ -92,6 +93,39 @@ impl Default for Body {
         }
     }
 }
+
+/// A named stance width (m between the feet across the snow) and where it comes from.
+pub struct Stance {
+    pub name: &'static str,
+    pub width: f64,
+    pub note: &'static str,
+}
+
+/// Stance presets for the viewer.
+pub const STANCES: [Stance; 3] = [
+    Stance {
+        name: "Narrow",
+        width: 0.12,
+        note: "Feet and knees close together, the older straight-ski style. Assumption.",
+    },
+    Stance {
+        name: "Hip width",
+        width: 0.22,
+        note: "USSS L100: feet hip-width apart. The free-skiing default.",
+    },
+    Stance {
+        name: "Race",
+        width: RACE_STANCE,
+        note:
+            "Wider, as racers ski: the best fit to about 2,000 annotated race frames (Ski 2DPose).",
+    },
+];
+
+/// Race stance width (m). Fitted: refitting posture v2 to the Ski 2DPose race frames at stance
+/// widths 0.16–0.52 m gives the lowest median error at 0.34 m over all frames (GS best at
+/// 0.34–0.40, slalom at 0.28–0.34). Ankle and ski errors drop by 2–2.5 cm from the 0.22 m
+/// default. See docs/research/validation.md.
+pub const RACE_STANCE: f64 = 0.34;
 
 impl Body {
     // Segment lengths as fractions of stature. **Assumption:** the classic Drillis & Contini
@@ -356,6 +390,11 @@ pub struct Angles {
     pub balance_error: f64,
     /// How far the inside foot can't reach the snow (m); 0 when the inside ski stays down.
     pub inside_ski_gap: f64,
+    /// The feet's separation seen along the body's lean line (from the load point to the CoM):
+    /// how far apart they look across the body (m), and how much higher up the body the inside
+    /// foot sits (m). Leaning over turns snow-surface width into height difference.
+    pub feet_across_body: f64,
+    pub inside_foot_raised: f64,
 }
 
 /// One posed skier. Arrays are indexed 0 = `+n` side, 1 = `−n` side.
@@ -695,6 +734,10 @@ pub fn pose(r: &RunSample, ctx: &TurnContext, body: &Body, rules: &Rules, mass: 
     p.angles.balance_error = (lean_of(&p) - lean).abs();
     p.angles.inside_ski_gap =
         (norm(sub(ankle_in, p.hip[inside])) - body.thigh() - body.shank()).max(0.0);
+    let axis = unit(sub(p.com, p.load_point));
+    let apart = sub(foot_in, foot_out);
+    p.angles.inside_foot_raised = dot(apart, axis);
+    p.angles.feet_across_body = norm(sub(apart, mul(axis, p.angles.inside_foot_raised)));
     p
 }
 
@@ -854,6 +897,51 @@ mod tests {
                 // Trunk counters (faces outward) after the fall line (Kim 2020).
                 assert!(a.trunk_counter < -10.0);
             }
+        }
+    }
+
+    #[test]
+    fn stance_width_reshapes_the_body_but_keeps_it_balanced() {
+        // Across the viewer's range: balance holds and the inside ski stays down. Wider feet fold
+        // the inside leg more and look wider across the body.
+        let p = Params::default();
+        let run = simulate_run(&p, 3).unwrap();
+        let ctx = TurnContext::from_run(&run);
+        let rules = Rules::default();
+        let mut last: Option<(f64, f64)> = None;
+        for w in [0.10, 0.22, 0.34, 0.50] {
+            let body = Body {
+                stance_width: w,
+                ..Body::default()
+            };
+            let (mut fold, mut across, mut n) = (0.0, 0.0, 0.0);
+            for r in &run.samples {
+                let a = pose(r, &ctx, &body, &rules, p.mass).angles;
+                assert!(
+                    a.balance_error < 2e-3,
+                    "w={w}: balance error {}",
+                    a.balance_error
+                );
+                assert!(a.inside_ski_gap < 1e-6, "w={w}: inside ski lifted");
+                assert!(
+                    a.inside_knee_flexion < 140.0,
+                    "w={w}: knee {}",
+                    a.inside_knee_flexion
+                );
+                if r.s.phase == Phase::Shaping {
+                    fold += a.inside_knee_flexion;
+                    across += a.feet_across_body;
+                    n += 1.0;
+                }
+            }
+            let now = (fold / n, across / n);
+            if let Some(prev) = last {
+                assert!(
+                    now.0 > prev.0 && now.1 > prev.1,
+                    "w={w}: {now:?} vs {prev:?}"
+                );
+            }
+            last = Some(now);
         }
     }
 }

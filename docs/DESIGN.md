@@ -15,7 +15,7 @@ Audience: personal tool first; public release on GitHub Pages as a stretch goal.
 
 A skier making **linked carved turns (left/right) in a continuous loop** on a groomed slope. The user:
 
-- **Moves the camera freely** (orbit/zoom/pan) or picks a preset view: chase, side-on, head-on, top-down, the skier's own view.
+- **Moves the camera freely** (orbit/zoom/pan) or picks a preset view: chase, side-on, head-on, top-down, the skier's own view, or a **skier-fixed** view where the skier holds still and the hill moves past.
 - **Controls playback:** play/pause, speed 0.1×–2×, a scrubber marked with turn phases, and an **A–B loop** to repeat one slice of the turn.
 - **Clicks a body part** to highlight it and open a panel showing its values and how they change through the turn.
 - **Switches overlays on or off:** force arrows, g-meter, ski tracks vs. centre-of-mass path, foot pressure heatmaps, the force path, and others.
@@ -202,7 +202,7 @@ Watch out for: Bevy's WebAssembly download size. Trim the engine features we don
 3. 🟡 **Viewer:** slope, ski tracks, capsule skier driven by the posture rules, cameras, playback/scrubber/A–B loop; deploy to Pages.
    - **Done in `crates/sp-app`** (Bevy 0.20, bevy_egui 0.43, egui_plot 0.37):
      - looping two-turn demo
-     - Orbit/Chase/Side/Front/Top/Skier's-eyes cameras
+     - Orbit/Chase/Side/Front/Top/Skier's-eyes/Skier-fixed cameras
      - playback 0.05–2×, a phase-coloured scrubber, A–B loop
      - sliders that re-solve on release, plus warnings and live readouts
      - strip charts: g-load; edge vs. edge needed vs. lean; speed
@@ -244,6 +244,15 @@ Watch out for: Bevy's WebAssembly download size. Trim the engine features we don
 - 2026-12-04 (arm calibration):
   - Hand offsets and elbow direction are posture rules, calibrated against the race photos. Hands are higher and wider than the first guess, and the inside hand is lower and wider than the outside hand.
   - The hands blend through the edge change.
+- 2026-12-04 (stance width):
+  - Stance width is a viewer control with presets: Narrow 0.12 m (an assumption), Hip width 0.22 m (USSS; the default), and Race 0.34 m (fitted to the race photos).
+  - The physics doesn't change with stance, because the turn is a point mass. The body does: the load point, the angulation solve and the inside-leg fold all follow from where the feet are.
+  - Fixed the validation tool's race settings, whose numbers had been rounded to one significant figure, and re-ran it. Conclusions held, and the 55° racer finding stands.
+- 2026-12-06 (skier-fixed camera): a view locked to the skier, to study body shape without the skier moving around the screen.
+  - The camera's frame is rebuilt from the skier every frame, with no smoothing: forward is the direction of travel. Drag to look from any side, or use the behind/front/left/right/above buttons.
+  - **Keep level:** gravity (the skier leans into each turn) or the skier's lean line (the skier stays upright and the snow tilts).
+  - **Hold still:** the centre of mass (the legs swing under a still body) or the load point between the feet (the body moves across over still feet).
+  - Camera only: no change to the model.
 
 ## 10. Open questions
 

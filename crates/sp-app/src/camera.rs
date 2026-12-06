@@ -1,4 +1,6 @@
 //! Camera modes. Every mode follows the skier; "Orbit" lets the mouse swing around them.
+//! "Skier-fixed" locks the camera to the skier, so the skier stays still on screen while the
+//! hill and the turns move past.
 
 use bevy::camera::visibility::RenderLayers;
 use bevy::camera::CameraOutputMode;
@@ -24,16 +26,39 @@ pub enum CameraMode {
     Top,
     /// From the skier's head, looking where the upper body faces.
     SkierView,
+    /// Locked to the skier: they hold still on screen (facing the same way, at the same spot)
+    /// and the hill turns and tilts under them. Drag to look from any side.
+    SkierFixed,
+}
+
+/// Which way is up in the skier-fixed view.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FixedLevel {
+    /// Gravity stays vertical: the skier leans one way, then the other.
+    Gravity,
+    /// The lean line (from the feet's load point to the centre of mass) stays vertical: the
+    /// skier stays upright and the snow tilts under them.
+    Lean,
+}
+
+/// Which part of the skier stays at the same spot in the skier-fixed view.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FixedHold {
+    /// The centre of mass: the legs swing in and out under a still body.
+    Com,
+    /// The load point between the feet: the body moves over still feet.
+    Feet,
 }
 
 impl CameraMode {
-    pub const ALL: [CameraMode; 6] = [
+    pub const ALL: [CameraMode; 7] = [
         CameraMode::Orbit,
         CameraMode::Chase,
         CameraMode::Side,
         CameraMode::Front,
         CameraMode::Top,
         CameraMode::SkierView,
+        CameraMode::SkierFixed,
     ];
 
     pub fn label(self) -> &'static str {
@@ -44,7 +69,13 @@ impl CameraMode {
             CameraMode::Front => "Front",
             CameraMode::Top => "Top",
             CameraMode::SkierView => "Skier's eyes",
+            CameraMode::SkierFixed => "Skier-fixed",
         }
+    }
+
+    /// Modes the mouse can swing around the skier.
+    pub fn draggable(self) -> bool {
+        matches!(self, CameraMode::Orbit | CameraMode::SkierFixed)
     }
 }
 
@@ -55,6 +86,12 @@ pub struct CameraRig {
     pub yaw: f32,
     pub pitch: f32,
     pub distance: f32,
+    /// Skier-fixed view: what stays level and what stays put. The swing angles are separate
+    /// from Orbit's, since they are measured from the skier's direction of travel.
+    pub level: FixedLevel,
+    pub hold: FixedHold,
+    pub fixed_yaw: f32,
+    pub fixed_pitch: f32,
     /// Smoothed focus point and chase direction, so the camera doesn't jitter.
     focus: Vec3,
     chase_dir: Vec3,
@@ -67,6 +104,10 @@ impl Default for CameraRig {
             yaw: 0.6,
             pitch: 0.35,
             distance: 7.0,
+            level: FixedLevel::Gravity,
+            hold: FixedHold::Com,
+            fixed_yaw: 0.7,
+            fixed_pitch: 0.2,
             focus: Vec3::ZERO,
             chase_dir: Vec3::Z,
         }
@@ -108,9 +149,19 @@ pub fn orbit_input(
     if egui_input.wants_any_pointer_input() {
         return;
     }
-    if buttons.pressed(MouseButton::Left) && rig.mode == CameraMode::Orbit {
-        rig.yaw -= motion.delta.x * 0.006;
-        rig.pitch = (rig.pitch + motion.delta.y * 0.006).clamp(-0.2, 1.5);
+    if buttons.pressed(MouseButton::Left) {
+        let (dx, dy) = (motion.delta.x * 0.006, motion.delta.y * 0.006);
+        match rig.mode {
+            CameraMode::Orbit => {
+                rig.yaw -= dx;
+                rig.pitch = (rig.pitch + dy).clamp(-0.2, 1.5);
+            }
+            CameraMode::SkierFixed => {
+                rig.fixed_yaw -= dx;
+                rig.fixed_pitch = (rig.fixed_pitch + dy).clamp(-1.2, 1.5);
+            }
+            _ => {}
+        }
     }
     let lines = match scroll.unit {
         MouseScrollUnit::Line => scroll.delta.y,
@@ -172,6 +223,24 @@ pub fn follow(
         }
         CameraMode::Front => (focus + downhill * d + normal * 0.6, focus, Vec3::Y),
         CameraMode::Top => (focus + normal * (d * 1.8), focus, -downhill),
+        CameraMode::SkierFixed => {
+            // No smoothing: the frame is rebuilt from the skier every frame, so they stay put.
+            let anchor = match rig.hold {
+                FixedHold::Com => com,
+                FixedHold::Feet => model.to_world(add(r.ski, pose.load_point)),
+            };
+            let up = match rig.level {
+                FixedLevel::Gravity => Vec3::Y,
+                FixedLevel::Lean => model
+                    .dir_to_world(sub(pose.com, pose.load_point))
+                    .normalize_or(Vec3::Y),
+            };
+            let forward = (travel - up * travel.dot(up)).normalize_or(Vec3::NEG_Z);
+            let right = forward.cross(up);
+            let (yaw, pitch) = (rig.fixed_yaw, rig.fixed_pitch);
+            let offset = (right * yaw.sin() - forward * yaw.cos()) * pitch.cos() + up * pitch.sin();
+            (anchor + offset * d, anchor, up)
+        }
         CameraMode::SkierView => {
             let head = model.to_world(add(r.ski, pose.head));
             let facing = model.dir_to_world(pose.facing).normalize_or_zero();
@@ -184,4 +253,8 @@ pub fn follow(
 
 fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+
+fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }

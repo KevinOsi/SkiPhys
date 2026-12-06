@@ -583,6 +583,116 @@ fn overlay(
     Ok(file)
 }
 
+/// Stance widths tried by the sweep (m between the feet across the snow).
+const STANCES: [f64; 7] = [0.16, 0.22, 0.28, 0.34, 0.40, 0.46, 0.52];
+
+/// Refit every frame with posture v2 at each stance width; report the errors and which width each
+/// frame fits best.
+fn stance_sweep(
+    rep: &mut String,
+    frames: &[Frame],
+    scenarios: &[Scenario],
+    rules: &Rules,
+    body: &Body,
+) {
+    let groups: [(&str, &[usize]); 4] = [
+        ("knees", &[11, 14]),
+        ("ankles", &[12, 15]),
+        ("skis", &[16, 17, 18, 19, 20, 21, 22, 23]),
+        ("hips", &[10, 13]),
+    ];
+    // results[w][frame]
+    let results: Vec<Vec<Option<Match>>> = STANCES
+        .iter()
+        .map(|&w| {
+            let b = Body {
+                stance_width: w,
+                ..body.clone()
+            };
+            let pools: Vec<Vec<Candidate>> = scenarios
+                .iter()
+                .map(|sc| candidates(sc, rules, &b, 4))
+                .collect();
+            frames
+                .iter()
+                .map(|f| {
+                    let k = scenario_for(&f.discipline);
+                    best_match(f, &pools[k], &constraints(&scenarios[k]))
+                })
+                .collect()
+        })
+        .collect();
+    let ok: Vec<usize> = (0..frames.len())
+        .filter(|&i| results.iter().all(|r| r[i].is_some()))
+        .collect();
+
+    let _ = writeln!(
+        rep,
+        "\n## Stance width sweep (posture v2, median cm)\n\nThe same fit with the feet set \
+         further apart across the snow. Body default: {:.2} m.\n",
+        body.stance_width
+    );
+    let header: Vec<String> = STANCES.iter().map(|w| format!("{w:.2} m")).collect();
+    let _ = writeln!(rep, "| | {} |", header.join(" | "));
+    let _ = writeln!(rep, "|---|{}", "---|".repeat(STANCES.len()));
+    for d in ["Giant Slalom", "Slalom", "Super G", "all"] {
+        let cells: Vec<String> = results
+            .iter()
+            .map(|r| {
+                let mut v: Vec<f64> = ok
+                    .iter()
+                    .filter(|&&i| d == "all" || frames[i].discipline == d)
+                    .map(|&i| r[i].as_ref().unwrap().mean_m * 100.0)
+                    .collect();
+                format!("{:.2}", median(&mut v))
+            })
+            .collect();
+        let _ = writeln!(rep, "| {d}, per frame | {} |", cells.join(" | "));
+    }
+    for (g, joints) in groups {
+        let cells: Vec<String> = results
+            .iter()
+            .map(|r| {
+                let mut v: Vec<f64> = ok
+                    .iter()
+                    .flat_map(|&i| {
+                        let m = r[i].as_ref().unwrap();
+                        joints.iter().filter_map(move |&j| m.resid_m[j])
+                    })
+                    .map(|x| x * 100.0)
+                    .collect();
+                format!("{:.1}", median(&mut v))
+            })
+            .collect();
+        let _ = writeln!(rep, "| {g}, all frames | {} |", cells.join(" | "));
+    }
+
+    let _ = writeln!(
+        rep,
+        "\nFrames whose best fit is at each width (posture v2):\n"
+    );
+    let _ = writeln!(rep, "| | {} |", header.join(" | "));
+    let _ = writeln!(rep, "|---|{}", "---|".repeat(STANCES.len()));
+    for d in ["Giant Slalom", "Slalom", "Super G", "all"] {
+        let mut count = vec![0usize; STANCES.len()];
+        for &i in ok
+            .iter()
+            .filter(|&&i| d == "all" || frames[i].discipline == d)
+        {
+            let best = (0..STANCES.len())
+                .min_by(|&a, &b| {
+                    let ea = results[a][i].as_ref().unwrap().mean_m;
+                    let eb = results[b][i].as_ref().unwrap().mean_m;
+                    ea.total_cmp(&eb)
+                })
+                .unwrap();
+            count[best] += 1;
+        }
+        let cells: Vec<String> = count.iter().map(|c| c.to_string()).collect();
+        let _ = writeln!(rep, "| {d} | {} |", cells.join(" | "));
+    }
+}
+
 fn main() -> Result<(), String> {
     let mut data = PathBuf::from("data/ski2dpose");
     let mut out = PathBuf::from("data/validation");
@@ -601,6 +711,19 @@ fn main() -> Result<(), String> {
     fs::create_dir_all(out.join("overlays")).map_err(|e| e.to_string())?;
 
     let body = Body::default();
+    // Race-like settings: (label, km/h, slope °, ski radius m, peak edge °).
+    let race = |label: &'static str, kmh: f64, slope: f64, sidecut: f64, edge: f64| {
+        (
+            label,
+            Params {
+                speed: kmh / 3.6,
+                slope: deg(slope),
+                sidecut_radius: sidecut,
+                peak_edge: deg(edge),
+                ..Params::default()
+            },
+        )
+    };
     let scenarios = [
         Scenario {
             name: "free carve (36 km/h, 12°, 15 m ski, 60° edge)",
@@ -609,71 +732,17 @@ fn main() -> Result<(), String> {
         Scenario {
             name: "GS-like: 20° slope, 30 m ski; 50 km/h & 55° edge, 55 km/h & 60°, 60 km/h & 65°",
             variants: vec![
-                (
-                    "GS 55°",
-                    Params {
-                        speed: 5e+01 / 3.6,
-                        slope: deg(20.0),
-                        sidecut_radius: 30.0,
-                        peak_edge: deg(6e+01),
-                        ..Params::default()
-                    },
-                ),
-                (
-                    "GS 60°",
-                    Params {
-                        speed: 6e+01 / 3.6,
-                        slope: deg(20.0),
-                        sidecut_radius: 30.0,
-                        peak_edge: deg(6e+01),
-                        ..Params::default()
-                    },
-                ),
-                (
-                    "GS 65°",
-                    Params {
-                        speed: 6e+01 / 3.6,
-                        slope: deg(20.0),
-                        sidecut_radius: 30.0,
-                        peak_edge: deg(6e+01),
-                        ..Params::default()
-                    },
-                ),
+                race("GS 55°", 50.0, 20.0, 30.0, 55.0),
+                race("GS 60°", 55.0, 20.0, 30.0, 60.0),
+                race("GS 65°", 60.0, 20.0, 30.0, 65.0),
             ],
         },
         Scenario {
             name: "SL-like: 18° slope, 13 m ski; 32 km/h & 55° edge, 36 km/h & 62°, 40 km/h & 70°",
             variants: vec![
-                (
-                    "SL 55°",
-                    Params {
-                        speed: 3e+01 / 3.6,
-                        slope: deg(18.0),
-                        sidecut_radius: 13.0,
-                        peak_edge: deg(6e+01),
-                        ..Params::default()
-                    },
-                ),
-                (
-                    "SL 62°",
-                    Params {
-                        speed: 4e+01 / 3.6,
-                        slope: deg(18.0),
-                        sidecut_radius: 13.0,
-                        peak_edge: deg(6e+01),
-                        ..Params::default()
-                    },
-                ),
-                (
-                    "SL 70°",
-                    Params {
-                        speed: 4e+01 / 3.6,
-                        slope: deg(18.0),
-                        sidecut_radius: 13.0,
-                        peak_edge: deg(7e+01),
-                        ..Params::default()
-                    },
-                ),
+                race("SL 55°", 32.0, 18.0, 13.0, 55.0),
+                race("SL 62°", 36.0, 18.0, 13.0, 62.0),
+                race("SL 70°", 40.0, 18.0, 13.0, 70.0),
             ],
         },
     ];
@@ -907,6 +976,10 @@ fn main() -> Result<(), String> {
             cell("transition")
         );
     }
+
+    // Stance width: refit posture v2 with the feet set wider or narrower apart.
+    eprintln!("stance sweep…");
+    stance_sweep(&mut rep, &frames, &scenarios, &v2, &body);
 
     // Overlays: evenly spread GS frames with most joints visible.
     let mut chosen: Vec<usize> = (0..frames.len())
