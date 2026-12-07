@@ -118,6 +118,20 @@ How to read this:
 
 Counter-rotation produced the most hip angulation and edge for a similar CoM inclination. These are exaggerated static poses, not skiing.
 
+**Spine twist in racers (added 2026-12-06).** Spörri and colleagues measured the twist between the pelvis (sacrum) and the chest (sternum) with two IMUs, as a joint angle (Grood & Suntay), not against the skis. In the hardest part of the turn, from the gate to the end of the direction change:
+
+| | twist, phase mean | twist, max | forward bend | sideways bend |
+|---|---|---|---|---|
+| GS, 7 European Cup racers, 19° slope (Spörri 2018) | 6.3 ± 3.9° | 7.9 ± 3.8° | 35.0° | 12.1° |
+| GS, top-level racers (Spörri 2016) | 6.1 ± 3.1° | 7.7 ± 3.1° | 27.2° | 11.1° |
+| Slalom, 10 m gates, 3 m offset (Spörri 2016) | 5.1 ± 1.8° | 6.6 ± 2.7° | 10.6° | 5.9° |
+
+The model's twist (Kim 2020's trunk minus pelvis rotation) is about **15–17° through shaping and finish, roughly twice the racers' 6–8°**. The cause isn't settled:
+- The skiers differ: Kim measured instructors on 12.5 m skis, Spörri racers in gates.
+- The measures differ: Kim's rotations are about the vertical axis relative to the ski, while Spörri's twist is about the spine's own axis. With the trunk leaned and bent forward, a rotation measured about the vertical mixes in some sideways bend.
+
+The papers don't state which way the racers' twist points. Recorded in open questions.
+
 **A partial conflict:** Debertin et al. 2022 (Front. Bioeng. Biotechnol. 10:1003619; 8 instructors, Xsens suit, PCA) found carving *rotates the upper body with the turn* relative to parallel (skidded) turns. Their measure is a relative principal-component score, not degrees, and it compares carving with a pivoted parallel turn, which counters even more. Kim 2020's absolute values are used here. Recorded in open questions.
 
 ## 6. Flexion: long outside leg, short inside leg

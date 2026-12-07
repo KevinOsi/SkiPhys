@@ -57,6 +57,8 @@ Places where the sources disagree with each other or with coaching lore, and gap
     - Kim 2020 measures about 15–21° of trunk counter-rotation in carving long turns.
     - Debertin 2022 finds carving turns the upper body *with* the turn relative to pivoted parallel turns.
     - Likely both are true: carving counters less than a pivoted turn, but still counters relative to the skis. Using Kim's absolute values until a direct carving measurement turns up.
+    - **Update 2026-12-06.** Racers' spine twist is only 6–8° (Spörri 2016, 2018), against the model's 15–17° from Kim 2020. See body-mechanics.md §5.
+    - **"Upper body facing downhill"** (USSS, CSIA) depends on turn shape as well as counter-rotation. Every model turn swings the skis about 90° each side of the fall line, and the trunk counters only 10–21° against the skis. So at the edge change the trunk faces about 80° from the fall line, across the hill. A trunk that stays near the fall line needs turns that don't cross the hill (slalom and short turns), and those aren't modelled yet.
 
 13. **The CoM's sideways distance from the outside foot** isn't measured directly anywhere read so far. It follows from the load share and the lean, but needs a cross-check (Spörri's λLean from the outside ankle is the closest).
 

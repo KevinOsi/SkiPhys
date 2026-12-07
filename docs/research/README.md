@@ -48,5 +48,8 @@ Milestone 1 of [DESIGN.md](../DESIGN.md): what the sources actually say, checked
 | Debertin et al. 2022, *Front Bioeng Biotechnol* 10:1003619 | Read (first half verbatim) | Carving more crouched and further back than parallel; upper-body rotation (conflict noted) |
 | Supej & Holmberg 2019, *Front Physiol* 10:111 | Read (first half verbatim) | Review: extension/flexion timing, cross-under |
 | Klous et al. 2012, *J Appl Biomech* 28:655 | **Not read** (paywalled) | — |
+| Fasel et al. 2016, *Remote Sensing* 8:671 (CC-BY) | Full text read | Methods paper: 8-segment body model (two trunk segments), CoM from IMUs + dGNSS within 8 cm. No joint-angle values |
+| Spörri et al. 2016, *Orthop J Sports Med* 4(2) (PMC4772347) | Tables read | **Measured trunk bend and twist, GS vs slalom**, top-level racers |
+| Spörri et al. 2018, *Orthop J Sports Med* 6(1) (PMC5761919) | Full text read | Trunk bend and twist through GS turns, 7 European Cup racers, 224 turns |
 | Bachmann, Spörri, Fua & Rhodin 2019 (3DV), Ski 2DPose dataset | Downloaded locally (not redistributed) | 2D joint annotations of 1,982 race frames for validation |
 | de Leva 1996, *J Biomech* 29:1223, via the BMC notebooks (CC-BY-4.0) | Table values read | Segment parameters |
