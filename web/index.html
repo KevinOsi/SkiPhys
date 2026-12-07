@@ -20,7 +20,8 @@
   import init from "./pkg/skiphys.js?v=dev";
   // Bevy keeps running inside init(); the canvas has drawn by the time it yields.
   requestAnimationFrame(() => document.getElementById("loading").classList.add("done"));
-  init().catch((e) => {
+  // Version the wasm URL too, so a new page never pairs with a cached old binary.
+  init({ module_or_path: "./pkg/skiphys_bg.wasm?v=dev" }).catch((e) => {
     // Bevy uses an exception for control flow on the web; real failures show here.
     if (!String(e).includes("Using exceptions for control flow")) {
       document.getElementById("loading").textContent = "SkiPhys failed to start: " + e;

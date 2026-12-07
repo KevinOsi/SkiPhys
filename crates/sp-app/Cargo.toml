@@ -15,6 +15,20 @@ test = false
 
 [dependencies]
 sp-model = { workspace = true }
-bevy = "0.20"
-bevy_egui = "0.43"
+# Only what the viewer draws with: 3D meshes, lights, gizmos and egui. Leaving out audio, Bevy UI,
+# sprites, glTF, scenes and picking keeps the browser download smaller.
+bevy = { version = "0.20", default-features = false, features = [
+    "default_app",
+    "default_platform",
+    "3d_api",
+    "bevy_render",
+    "bevy_core_pipeline",
+    "bevy_gizmos_render",
+    "bevy_pbr",
+] }
+bevy_egui = { version = "0.43", default-features = false, features = [
+    "render",
+    "default_fonts",
+    "manage_clipboard",
+] }
 egui_plot = "0.37"

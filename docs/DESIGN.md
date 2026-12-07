@@ -209,7 +209,7 @@ Watch out for: Bevy's WebAssembly download size. Trim the engine features we don
      - overlays: tracks, CoM path, force arrows, snow grid
      - the browser build (`web/`)
    - **Posture:** first-pass rules in `sp-model/src/posture.rs`. The whole body is tilted so the de Leva centre of mass sits exactly on the physics lean line (tested).
-   - **Left:** the Pages deploy (needs a public repo), and the browser download size.
+   - **Published** to GitHub Pages (<https://kevinosi.github.io/SkiPhys/>) by a workflow on every push to `main`. The browser download was cut by stripping symbol names, leaving out unused Bevy features and running `wasm-opt`.
 4. **Loads & feel:** inside/outside split, pressure heatmaps, shin/boot, joint effort, body-part panels, force-path overlay, evidence tags.
 5. **Live sliders & feasibility warnings,** plus presets.
 6. **More turns:** short turns, transition types, then skidded turns (v3).

@@ -12,7 +12,8 @@ wasm-bindgen --target web --no-typescript --out-dir web/pkg --out-name skiphys \
   target/wasm32-unknown-unknown/web/skiphys-viewer.wasm
 # Optional: shrink with Binaryen's wasm-opt when it is installed.
 if command -v wasm-opt >/dev/null 2>&1; then
-  wasm-opt -Oz --enable-bulk-memory --enable-nontrapping-float-to-int \
+  wasm-opt -Oz --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext \
+    --enable-mutable-globals --enable-reference-types --enable-multivalue \
     -o web/pkg/skiphys_bg.wasm web/pkg/skiphys_bg.wasm
 fi
 ls -l web/pkg

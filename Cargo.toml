@@ -29,5 +29,5 @@ opt-level = 3
 inherits = "release"
 opt-level = "s"
 lto = "fat"
-strip = "debuginfo"
+strip = true  # symbol names too: they were half the file
 panic = "abort"

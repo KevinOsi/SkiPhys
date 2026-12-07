@@ -1,0 +1,75 @@
+# Builds the browser version and publishes it to GitHub Pages on every push to main.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  BINARYEN: version_134.a
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: wasm-bindgen version from Cargo.lock
+        id: wb
+        run: echo "version=$(cargo pkgid -p wasm-bindgen | sed 's/.*[@#]//')" >> "$GITHUB_OUTPUT"
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ steps.wb.outputs.version }}
+
+      - name: Install wasm-opt (Binaryen)
+        run: |
+          f="binaryen-${BINARYEN}-x86_64-linux.tar.gz"
+          url="https://github.com/WebAssembly/binaryen/releases/download/${BINARYEN}"
+          curl -sSfL -o "$f" "$url/$f"
+          curl -sSfL -o "$f.sha256" "$url/$f.sha256"
+          sha256sum -c "$f.sha256"
+          mkdir -p "$RUNNER_TEMP/binaryen"
+          tar -xzf "$f" -C "$RUNNER_TEMP/binaryen" --strip-components=1
+          echo "$RUNNER_TEMP/binaryen/bin" >> "$GITHUB_PATH"
+
+      - name: Build
+        run: sh web/build.sh
+
+      - name: Assemble site
+        run: |
+          mkdir -p _site/pkg
+          cp web/pkg/skiphys.js web/pkg/skiphys_bg.wasm _site/pkg/
+          # Bust browser caches with the commit id.
+          sed "s/?v=dev/?v=${GITHUB_SHA::8}/g" web/index.html > _site/index.html
+          ls -l _site _site/pkg
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

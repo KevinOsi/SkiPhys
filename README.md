@@ -2,6 +2,8 @@
 
 A visualiser for the physics of carved ski turns: what you should feel, where and when. Based on published biomechanics and coaching frameworks.
 
+**Try it in your browser: <https://kevinosi.github.io/SkiPhys/>** (a desktop browser with WebGL2; the first load downloads the app, which takes a moment)
+
 - Design: [docs/DESIGN.md](docs/DESIGN.md)
 - Research notes and sources: [docs/research/](docs/research/README.md)
 
@@ -15,7 +17,9 @@ A visualiser for the physics of carved ski turns: what you should feel, where an
   - The centre of mass sits on the lean line the physics requires.
 - Validation: the posture is checked against 1,982 hand-annotated race photos (see `docs/research/validation.md`).
 - Arms calibrated against the race photos (hands higher and wider than the first guess).
-- Next: a pole-swing cycle, foot-pressure heatmaps, and clicking a body part to see what it should feel.
+- Stance width: Narrow, Hip width and Race presets plus a slider. The race stance (0.34 m) is fitted to the race photos.
+- A skier-fixed camera: the skier holds still while the hill moves past, to study the body's shape through the turn.
+- Next: short turns, a pole-swing cycle, foot-pressure heatmaps, and clicking a body part to see what it should feel.
 
 ## Run the viewer
 
@@ -24,6 +28,8 @@ cargo run --release -p sp-app            # desktop window
 sh web/build.sh                          # browser build into web/pkg (setup notes inside the script)
 python -m http.server -d web 8000        # then open http://localhost:8000
 ```
+
+Every push to `main` rebuilds the browser version and publishes it to GitHub Pages (`.github/workflows/pages.yml`).
 
 ## Try the model
 
