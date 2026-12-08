@@ -2,6 +2,7 @@
 
 mod camera;
 mod model;
+mod plane;
 mod scene;
 mod ui;
 
@@ -25,6 +26,7 @@ fn main() {
         .init_resource::<model::Playback>()
         .init_resource::<camera::CameraRig>()
         .init_resource::<scene::Overlays>()
+        .init_resource::<ui::Layout>()
         .add_systems(Startup, (scene::setup, camera::spawn_camera))
         .add_systems(
             Update,

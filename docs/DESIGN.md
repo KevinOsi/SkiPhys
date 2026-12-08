@@ -203,6 +203,7 @@ Watch out for: Bevy's WebAssembly download size. Trim the engine features we don
    - **Done in `crates/sp-app`** (Bevy 0.20, bevy_egui 0.43, egui_plot 0.37):
      - looping two-turn demo
      - Orbit/Chase/Side/Front/Top/Skier's-eyes/Skier-fixed cameras
+     - a plane view (front, back or side wireframe with forces) and a tabbed control panel; panels can be shown or hidden
      - playback 0.05–2×, a phase-coloured scrubber, A–B loop
      - sliders that re-solve on release, plus warnings and live readouts
      - strip charts: g-load; edge vs. edge needed vs. lean; speed
@@ -253,6 +254,15 @@ Watch out for: Bevy's WebAssembly download size. Trim the engine features we don
   - **Keep level:** gravity (the skier leans into each turn) or the skier's lean line (the skier stays upright and the snow tilts).
   - **Hold still:** the centre of mass (the legs swing under a still body) or the load point between the feet (the body moves across over still feet).
   - Camera only: no change to the model.
+- 2026-12-07 (panels and plane view): the screen was cluttered, so the panels became optional.
+  - The control panel is split into tabs: **Turn** (sliders, stance, warnings), **Numbers** (this turn, right now, body; each section folds away) and **View** (camera, overlays).
+  - A **Show** row in the timeline bar opens or closes the control panel, the strip charts and the plane view.
+  - **Plane view** (left panel): a flat wireframe of the skier from the front, back, left or right, held still at the feet (default) or the centre of mass.
+    - The axes are locked to the skier, so the figure never turns: front and back look along the skis, the sides look across them. Across is level; up is square to the skis, so it tips from true vertical only by the slope's pitch along the skis.
+    - The slope is not drawn. A level ground line and a plumb line through the feet stay fixed on screen, and the body moves against them: from the front it leans out to one side, rises tall over the feet at the edge change, then leans out to the other. Gravity is still drawn straight down.
+    - Points are projected straight onto the plane with no perspective, so only movement in that plane shows.
+    - Drawn on top: the lean line and the forces (gravity, the snow's push on each ski, and the net force that turns the skier), each as its part in that plane.
+    - Outside limbs are orange, inside limbs blue.
 
 ## 10. Open questions
 

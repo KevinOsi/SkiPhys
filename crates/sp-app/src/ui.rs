@@ -1,4 +1,5 @@
-//! Control panel (sliders, camera, overlays, readouts) and the timeline with strip charts.
+//! The panels around the 3D view: a tabbed control panel on the right, the plane view on the
+//! left, and the timeline with strip charts at the bottom. Each can be shown or hidden.
 
 use bevy::camera::Viewport;
 use bevy::prelude::*;
@@ -11,7 +12,40 @@ use sp_model::turn::Phase;
 
 use crate::camera::{CameraMode, CameraRig, FixedHold, FixedLevel};
 use crate::model::{Model, Playback};
+use crate::plane::{self, PlaneView};
 use crate::scene::Overlays;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tab {
+    /// Sliders and stance: what turn to make.
+    Turn,
+    /// Readouts: the turn, this moment, the body.
+    Numbers,
+    /// Camera and overlays for the 3D view.
+    View,
+}
+
+/// Which panels are open, and their settings.
+#[derive(Resource)]
+pub struct Layout {
+    pub tab: Tab,
+    pub controls: bool,
+    pub plane: bool,
+    pub charts: bool,
+    pub plane_view: PlaneView,
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Self {
+            tab: Tab::Turn,
+            controls: true,
+            plane: true,
+            charts: true,
+            plane_view: PlaneView::default(),
+        }
+    }
+}
 
 const WARN: Color32 = Color32::from_rgb(230, 150, 40);
 const ERR: Color32 = Color32::from_rgb(220, 70, 70);
@@ -32,38 +66,77 @@ pub fn ui(
     mut pb: ResMut<Playback>,
     mut rig: ResMut<CameraRig>,
     mut overlays: ResMut<Overlays>,
+    mut layout: ResMut<Layout>,
     mut camera: Query<&mut Camera, With<Camera3d>>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut dirty: Local<bool>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
+    let screen = ctx.viewport_rect();
     let mut root = Ui::new(
         ctx.clone(),
         "root".into(),
         UiBuilder::new()
             .layer_id(LayerId::background())
-            .max_rect(ctx.viewport_rect()),
+            .max_rect(screen),
     );
+    let layout = &mut *layout;
 
-    let right = egui::Panel::right("controls")
-        .resizable(true)
-        .default_size(300.0)
-        .show(&mut root, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                controls(ui, &mut model, &mut rig, &mut overlays, &mut dirty, &pb)
-            });
-        })
-        .response
-        .rect
-        .width();
+    // The timeline goes first so it spans the full width. Separate ids, so the full timeline
+    // keeps its own height when the charts come back.
+    let bottom = if layout.charts {
+        egui::Panel::bottom("timeline")
+            .resizable(true)
+            .default_size(250.0)
+    } else {
+        egui::Panel::bottom("timeline_compact").exact_size(62.0)
+    }
+    .show(&mut root, |ui| timeline(ui, &model, &mut pb, layout))
+    .response
+    .rect
+    .height();
 
-    let bottom = egui::Panel::bottom("timeline")
-        .resizable(true)
-        .default_size(250.0)
-        .show(&mut root, |ui| timeline(ui, &model, &mut pb))
-        .response
-        .rect
-        .height();
+    let mut right = 0.0;
+    if layout.controls {
+        right = egui::Panel::right("controls")
+            .resizable(true)
+            .default_size(300.0)
+            .show(&mut root, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("SkiPhys").strong());
+                    ui.separator();
+                    for (t, name) in [
+                        (Tab::Turn, "Turn"),
+                        (Tab::Numbers, "Numbers"),
+                        (Tab::View, "View"),
+                    ] {
+                        ui.selectable_value(&mut layout.tab, t, name);
+                    }
+                });
+                ui.separator();
+                egui::ScrollArea::vertical().show(ui, |ui| match layout.tab {
+                    Tab::Turn => turn_tab(ui, &mut model, &mut dirty),
+                    Tab::Numbers => numbers_tab(ui, &model, &pb),
+                    Tab::View => view_tab(ui, &mut rig, &mut overlays),
+                });
+            })
+            .response
+            .rect
+            .width();
+    }
+
+    let mut left = 0.0;
+    if layout.plane {
+        left = egui::Panel::left("plane")
+            .resizable(true)
+            .default_size(420.0)
+            .show(&mut root, |ui| {
+                plane::show(ui, &model, &pb, &mut layout.plane_view)
+            })
+            .response
+            .rect
+            .width();
+    }
 
     // Solve once a slider is let go (a solve takes a fraction of a second).
     if *dirty && !ctx.input(|i| i.pointer.any_down()) {
@@ -77,10 +150,11 @@ pub fn ui(
     if let Ok(mut cam) = camera.single_mut() {
         let scale = window.scale_factor();
         let size = UVec2::new(window.physical_width(), window.physical_height());
-        let w = (size.x as f32 - right * scale).max(1.0) as u32;
+        let x = ((left * scale) as u32).min(size.x.saturating_sub(1));
+        let w = (size.x as f32 - (left + right) * scale).max(1.0) as u32;
         let h = (size.y as f32 - bottom * scale).max(1.0) as u32;
         cam.viewport = Some(Viewport {
-            physical_position: UVec2::ZERO,
+            physical_position: UVec2::new(x, 0),
             physical_size: UVec2::new(w, h),
             ..default()
         });
@@ -88,17 +162,7 @@ pub fn ui(
     Ok(())
 }
 
-fn controls(
-    ui: &mut Ui,
-    model: &mut Model,
-    rig: &mut CameraRig,
-    overlays: &mut Overlays,
-    dirty: &mut bool,
-    pb: &Playback,
-) {
-    ui.heading("SkiPhys: carved turn");
-    ui.add_space(4.0);
-
+fn turn_tab(ui: &mut Ui, model: &mut Model, dirty: &mut bool) {
     ui.label(RichText::new("Turn").strong());
     let i = &mut model.inputs;
     let mut changed = false;
@@ -154,163 +218,189 @@ fn controls(
         model.generation += 1;
     }
 
-    ui.separator();
-    let s = &model.run.summary;
-    ui.label(RichText::new("This turn").strong());
-    egui::Grid::new("summary")
-        .num_columns(2)
-        .striped(true)
-        .show(ui, |ui| {
-            let row = |ui: &mut Ui, k: &str, v: String| {
-                ui.label(k);
-                ui.label(v);
-                ui.end_row();
-            };
-            row(
-                ui,
-                "one turn",
-                format!(
-                    "{:.2} s, {:.0} m of track",
-                    s.turn_duration, s.turn_track_length
-                ),
-            );
-            row(
-                ui,
-                "edges change at",
-                format!(
-                    "{:.0}° from the fall line",
-                    s.edge_change_heading.to_degrees()
-                ),
-            );
-            row(ui, "tightest radius", format!("{:.1} m", s.min_radius));
-            row(
-                ui,
-                "peak load",
-                format!(
-                    "{:.2} g, {:.0}° past the fall line",
-                    s.peak_g,
-                    s.peak_g_heading.to_degrees()
-                ),
-            );
-            row(ui, "peak lean", format!("{:.0}°", s.peak_lean.to_degrees()));
-            row(
-                ui,
-                "clean-carve speed limit",
-                format!("{:.0} km/h", s.carving_speed_limit * 3.6),
-            );
-        });
-    for w in &s.warnings {
-        ui.label(RichText::new(w.explain()).color(WARN));
+    let warnings = &model.run.summary.warnings;
+    if !warnings.is_empty() {
+        ui.separator();
+        for w in warnings {
+            ui.label(RichText::new(w.explain()).color(WARN));
+        }
     }
+}
 
-    ui.separator();
-    ui.label(RichText::new("Right now").strong());
-    let r = model.sample_at(pb.t);
-    egui::Grid::new("now")
-        .num_columns(2)
-        .striped(true)
+fn numbers_tab(ui: &mut Ui, model: &Model, pb: &Playback) {
+    let s = &model.run.summary;
+    egui::CollapsingHeader::new(RichText::new("This turn").strong())
+        .default_open(true)
         .show(ui, |ui| {
-            let row = |ui: &mut Ui, k: &str, v: String| {
-                ui.label(k);
-                ui.label(v);
-                ui.end_row();
-            };
-            row(ui, "phase", r.s.phase.name().to_string());
-            row(ui, "speed", format!("{:.1} km/h", r.s.speed * 3.6));
-            row(ui, "load", format!("{:.2} g", r.s.g_load));
-            row(
-                ui,
-                "edge angle",
-                format!("{:.0}°", r.s.edge.abs().to_degrees()),
-            );
-            row(
-                ui,
-                "edge needed",
-                if r.s.edge_needed.is_nan() {
-                    "more than 85°".into()
-                } else {
-                    format!("{:.0}°", r.s.edge_needed.abs().to_degrees())
-                },
-            );
-            row(ui, "lean", format!("{:.0}°", r.s.lean.abs().to_degrees()));
-            row(
-                ui,
-                "angulation",
-                format!("{:.0}°", (r.s.edge - r.s.lean).abs().to_degrees()),
-            );
-            let radius = if r.s.curvature.abs() > 1e-6 {
-                format!("{:.1} m", 1.0 / r.s.curvature.abs())
-            } else {
-                "straight".into()
-            };
-            row(ui, "radius", radius);
+            egui::Grid::new("summary")
+                .num_columns(2)
+                .striped(true)
+                .show(ui, |ui| {
+                    let row = |ui: &mut Ui, k: &str, v: String| {
+                        ui.label(k);
+                        ui.label(v);
+                        ui.end_row();
+                    };
+                    row(
+                        ui,
+                        "one turn",
+                        format!(
+                            "{:.2} s, {:.0} m of track",
+                            s.turn_duration, s.turn_track_length
+                        ),
+                    );
+                    row(
+                        ui,
+                        "edges change at",
+                        format!(
+                            "{:.0}° from the fall line",
+                            s.edge_change_heading.to_degrees()
+                        ),
+                    );
+                    row(ui, "tightest radius", format!("{:.1} m", s.min_radius));
+                    row(
+                        ui,
+                        "peak load",
+                        format!(
+                            "{:.2} g, {:.0}° past the fall line",
+                            s.peak_g,
+                            s.peak_g_heading.to_degrees()
+                        ),
+                    );
+                    row(ui, "peak lean", format!("{:.0}°", s.peak_lean.to_degrees()));
+                    row(
+                        ui,
+                        "clean-carve speed limit",
+                        format!("{:.0} km/h", s.carving_speed_limit * 3.6),
+                    );
+                });
         });
-
-    ui.add_space(4.0);
-    ui.label(RichText::new("Body").strong());
+    let r = model.sample_at(pb.t);
+    egui::CollapsingHeader::new(RichText::new("Right now").strong())
+        .default_open(true)
+        .show(ui, |ui| {
+            egui::Grid::new("now")
+                .num_columns(2)
+                .striped(true)
+                .show(ui, |ui| {
+                    let row = |ui: &mut Ui, k: &str, v: String| {
+                        ui.label(k);
+                        ui.label(v);
+                        ui.end_row();
+                    };
+                    row(ui, "phase", r.s.phase.name().to_string());
+                    row(ui, "speed", format!("{:.1} km/h", r.s.speed * 3.6));
+                    row(ui, "load", format!("{:.2} g", r.s.g_load));
+                    row(
+                        ui,
+                        "edge angle",
+                        format!("{:.0}°", r.s.edge.abs().to_degrees()),
+                    );
+                    row(
+                        ui,
+                        "edge needed",
+                        if r.s.edge_needed.is_nan() {
+                            "more than 85°".into()
+                        } else {
+                            format!("{:.0}°", r.s.edge_needed.abs().to_degrees())
+                        },
+                    );
+                    row(ui, "lean", format!("{:.0}°", r.s.lean.abs().to_degrees()));
+                    row(
+                        ui,
+                        "angulation",
+                        format!("{:.0}°", (r.s.edge - r.s.lean).abs().to_degrees()),
+                    );
+                    let radius = if r.s.curvature.abs() > 1e-6 {
+                        format!("{:.1} m", 1.0 / r.s.curvature.abs())
+                    } else {
+                        "straight".into()
+                    };
+                    row(ui, "radius", radius);
+                });
+        });
     let pose = model.pose(&r);
     let a = &pose.angles;
-    egui::Grid::new("body")
-        .num_columns(2)
-        .striped(true)
+    egui::CollapsingHeader::new(RichText::new("Body").strong())
+        .default_open(true)
         .show(ui, |ui| {
-            let row = |ui: &mut Ui, k: &str, v: String| {
-                ui.label(k);
-                ui.label(v);
-                ui.end_row();
-            };
-            row(
-                ui,
-                "outside / inside ski",
-                format!(
-                    "{:.0}% / {:.0}%  ({:.2} / {:.2} BW)",
-                    a.outside_share * 100.0,
-                    (1.0 - a.outside_share) * 100.0,
-                    a.outside_share * r.s.g_load,
-                    (1.0 - a.outside_share) * r.s.g_load
-                ),
-            );
-            row(
-                ui,
-                "knee bend outside / inside",
-                format!(
-                    "{:.0}° / {:.0}°",
-                    a.outside_knee_flexion, a.inside_knee_flexion
-                ),
-            );
-            row(
-                ui,
-                "angulation at knee / hip",
-                format!("{:.0}° / {:.0}°", a.knee_angulation, a.hip_angulation),
-            );
-            row(ui, "upper body facing", counter_text(a.trunk_counter));
-            row(ui, "pelvis facing", counter_text(a.pelvis_counter));
-            row(ui, "ankle bend", format!("{:.0}°", a.ankle_dorsiflexion));
-            row(
-                ui,
-                "feet apart across the body",
-                format!(
-                    "{:.0} cm, inside foot {:.0} cm higher",
-                    a.feet_across_body * 100.0,
-                    a.inside_foot_raised * 100.0
-                ),
-            );
-            row(
-                ui,
-                "centre of mass",
-                format!(
-                    "{:.0} cm {} the outside ankle",
-                    a.com_fore_aft.abs() * 100.0,
-                    if a.com_fore_aft >= 0.0 {
-                        "ahead of"
-                    } else {
-                        "behind"
-                    }
-                ),
+            egui::Grid::new("body")
+                .num_columns(2)
+                .striped(true)
+                .show(ui, |ui| {
+                    let row = |ui: &mut Ui, k: &str, v: String| {
+                        ui.label(k);
+                        ui.label(v);
+                        ui.end_row();
+                    };
+                    row(
+                        ui,
+                        "outside / inside ski",
+                        format!(
+                            "{:.0}% / {:.0}%  ({:.2} / {:.2} BW)",
+                            a.outside_share * 100.0,
+                            (1.0 - a.outside_share) * 100.0,
+                            a.outside_share * r.s.g_load,
+                            (1.0 - a.outside_share) * r.s.g_load
+                        ),
+                    );
+                    row(
+                        ui,
+                        "knee bend outside / inside",
+                        format!(
+                            "{:.0}° / {:.0}°",
+                            a.outside_knee_flexion, a.inside_knee_flexion
+                        ),
+                    );
+                    row(
+                        ui,
+                        "angulation at knee / hip",
+                        format!("{:.0}° / {:.0}°", a.knee_angulation, a.hip_angulation),
+                    );
+                    row(ui, "upper body facing", counter_text(a.trunk_counter));
+                    row(ui, "pelvis facing", counter_text(a.pelvis_counter));
+                    row(ui, "ankle bend", format!("{:.0}°", a.ankle_dorsiflexion));
+                    row(
+                        ui,
+                        "feet apart across the body",
+                        format!(
+                            "{:.0} cm, inside foot {:.0} cm higher",
+                            a.feet_across_body * 100.0,
+                            a.inside_foot_raised * 100.0
+                        ),
+                    );
+                    row(
+                        ui,
+                        "centre of mass",
+                        format!(
+                            "{:.0} cm {} the outside ankle",
+                            a.com_fore_aft.abs() * 100.0,
+                            if a.com_fore_aft >= 0.0 {
+                                "ahead of"
+                            } else {
+                                "behind"
+                            }
+                        ),
+                    );
+                });
+        });
+    egui::CollapsingHeader::new("How the body is posed")
+        .default_open(false)
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new(
+                    "Posture v2: the snow's push acts between the feet, weighted toward the outside ski (50% at the \
+                     edge change, 75% after the fall line, as measured). Knee/hip angulation and counter-rotation \
+                     follow Kim 2020's carving data by phase; the hip angulation is then adjusted so the centre of mass \
+                     sits exactly on the lean line the physics requires. See docs/research/body-mechanics.md.",
+                )
+                .small()
+                .italics(),
             );
         });
+}
 
-    ui.separator();
+fn view_tab(ui: &mut Ui, rig: &mut CameraRig, overlays: &mut Overlays) {
     ui.label(RichText::new("Camera").strong());
     ui.horizontal_wrapped(|ui| {
         for m in CameraMode::ALL {
@@ -377,18 +467,6 @@ fn controls(
         "forces: gravity (grey), snow on skis (red)",
     );
     ui.checkbox(&mut overlays.grid, "snow grid");
-
-    ui.separator();
-    ui.label(
-        RichText::new(
-            "Posture v2: the snow's push acts between the feet, weighted toward the outside ski (50% at the \
-             edge change, 75% after the fall line, as measured). Knee/hip angulation and counter-rotation \
-             follow Kim 2020's carving data by phase; the hip angulation is then adjusted so the centre of mass \
-             sits exactly on the lean line the physics requires. See docs/research/body-mechanics.md.",
-        )
-        .small()
-        .italics(),
-    );
 }
 
 fn counter_text(deg: f64) -> String {
@@ -401,7 +479,7 @@ fn counter_text(deg: f64) -> String {
     }
 }
 
-fn timeline(ui: &mut Ui, model: &Model, pb: &mut Playback) {
+fn timeline(ui: &mut Ui, model: &Model, pb: &mut Playback, layout: &mut Layout) {
     let dur = model.loop_duration();
     ui.horizontal(|ui| {
         if ui
@@ -432,8 +510,19 @@ fn timeline(ui: &mut Ui, model: &Model, pb: &mut Playback) {
         match (pb.ab, pb.a_mark) {
             (Some((a, b)), _) => ui.label(format!("looping {:.2}–{:.2} s", a * dur, b * dur)),
             (None, Some(a)) => ui.label(format!("A at {:.2} s; now set B", a * dur)),
-            _ => ui.label("A–B: repeat part of the turn"),
+            _ => ui
+                .label("A–B loop")
+                .on_hover_text("Set A and B to repeat part of the turn"),
         };
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.toggle_value(&mut layout.controls, "Controls")
+                .on_hover_text("The tabbed panel on the right");
+            ui.toggle_value(&mut layout.charts, "Charts")
+                .on_hover_text("Strip charts of load, angles and speed");
+            ui.toggle_value(&mut layout.plane, "Plane view")
+                .on_hover_text("A flat wireframe of the skier with the forces, on the left");
+            ui.label("Show:");
+        });
     });
 
     // Phase strip, which doubles as the scrubber.
@@ -488,6 +577,10 @@ fn timeline(ui: &mut Ui, model: &Model, pb: &mut Playback) {
     );
     if let Some(pos) = response.interact_pointer_pos() {
         pb.t = (((pos.x - rect.left()) / rect.width()) as f64).clamp(0.0, 0.9999) * dur;
+    }
+
+    if !layout.charts {
+        return;
     }
 
     // Strip charts, linked on time.

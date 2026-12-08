@@ -19,6 +19,7 @@ A visualiser for the physics of carved ski turns: what you should feel, where an
 - Arms calibrated against the race photos (hands higher and wider than the first guess).
 - Stance width: Narrow, Hip width and Race presets plus a slider. The race stance (0.34 m) is fitted to the race photos.
 - A skier-fixed camera: the skier holds still while the hill moves past, to study the body's shape through the turn.
+- A plane view: a flat wireframe of the skier from the front, back or side, locked to the skier so it never turns and with the slope left out. It shows gravity, the snow's push on each ski and the net turning force drawn in that plane. The control panel is split into tabs, and each panel can be hidden.
 - Next: short turns, a pole-swing cycle, foot-pressure heatmaps, and clicking a body part to see what it should feel.
 
 ## Run the viewer
